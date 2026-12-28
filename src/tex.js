@@ -31,7 +31,7 @@ function reg(name, src, size, { srgb = true, aniso = 8 } = {}) { // size = metro
   if (size) t.repeat.set(1 / size[0], 1 / size[1]);
   T[name] = t; return t;
 }
-export const tex = n => T[n];
+export const tex = n => T[n]; export const todas = () => new Set(Object.values(T));
 
 function noise(g, w, h, amt, r, step = 1) { const d = g.getImageData(0, 0, w, h), a = d.data; for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) { const n = (r() - .5) * amt; for (let j = 0; j < step; j++) for (let i = 0; i < step; i++) { const k = ((y + j) * w + x + i) * 4; a[k] += n; a[k + 1] += n; a[k + 2] += n; } } g.putImageData(d, 0, 0); }
 function blotch(g, w, h, r, n, col, al, rad) { for (let i = 0; i < n; i++) { const x = r() * w, y = r() * h, R = rad * (.4 + r()); for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { const q = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, R); q.addColorStop(0, `rgba(${col},${al * r()})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(x + ox - R, y + oy - R, 2 * R, 2 * R); } } }

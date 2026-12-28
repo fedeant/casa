@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { makeTextures, loading } from './tex.js';
+import { makeTextures, loading, todas } from './tex.js'; import { cargada } from './nivel.js';
 import { clip } from './kit.js';
 import { ROOMS, OUTDOOR, zoneAt, colliders, GROUND } from './plan.js';
 import * as eng from './engine.js';
@@ -180,13 +180,13 @@ let quality = 1; const size = () => { eng.resize(innerWidth, innerHeight, Math.m
 let slow = 0, keepAt = 0, lista = false; function loop(ts) {
   requestAnimationFrame(loop); const raw = (ts - last) / 1000, dt = Math.min(.05, raw); last = ts; eng.view.indoor = mode === 'recorrer' && (!!ROOMS[place] || place === 'galpon'); let on = frames > 0 || eng.busy(); if (mode === 'recorrer') { if (walk(dt)) on = true; } else if (orbit.update()) on = true; if (M.animateDoors(dt, mode === 'recorrer' ? eye : null)) { on = true; wake(30); }
   if (playing) { const s = sunTimes(day()); P.h += dt * .75; if (P.h > s.set + .3) { P.h = s.set; playing = false; savePrefs(); } updateSun(60); on = true; }
-  if (dirtyUI) { dirtyUI = false; draw(); on = true; } if (!on && lista) return; if (frames > 0) frames--; if (!eng.busy() && raw > .045 && raw < .5) { if (++slow > 45 && quality > .55) { slow = 0; quality *= .8; size(); } } else slow = Math.max(0, slow - 1); eng.render(dt); drawLabels(); if (!lista) { lista = true; __carga.fin(); } if (ts - keepAt > 400) { keepAt = ts; saveView(); }
+  if (dirtyUI) { dirtyUI = false; draw(); on = true; } if (!on && lista) return; if (frames > 0) frames--; if (!eng.busy() && raw > .045 && raw < .5) { if (++slow > 45 && quality > .55) { slow = 0; quality *= .8; size(); } } else slow = Math.max(0, slow - 1); eng.render(dt); drawLabels(); if (!lista) { lista = true; __carga.fin(); cargada(); } if (ts - keepAt > 400) { keepAt = ts; saveView(); }
 }
 // arma por tandas cortas, así el cartel de carga avanza; de y a: parte del total que le toca
 const TEXTURAS = 92, respiro = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
 async function porPasos(g, total, de, a) { let t = performance.now(), n = 0; for (const _ of g) { n++; if (performance.now() - t > 24) { __carga.arma(de + (a - de) * Math.min(1, n / total)); await respiro(); t = performance.now(); } } __carga.arma(a); await respiro(); }
 async function start() {
-  const cv = $('#c'); document.documentElement.dataset.theme = P.theme; if (!P.side) document.body.classList.add('closed'); eng.init(cv); await porPasos(makeTextures(), TEXTURAS, 0, .16); await Promise.all(loading); orbit = new OrbitControls(camera, cv); orbit.enableDamping = true; orbit.dampingFactor = .12; orbit.zoomToCursor = true; orbit.maxTargetRadius = 40;
+  const cv = $('#c'); document.documentElement.dataset.theme = P.theme; if (!P.side) document.body.classList.add('closed'); eng.init(cv); await porPasos((function* () { for (const _ of makeTextures()) { for (const q of eng.subirTexturas(todas())); yield; } })(), TEXTURAS, 0, .16); await Promise.all(loading); loading.length = 0; await porPasos(eng.subirTexturas(todas(), true), 1, .16, .18); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!lista) __carga.falla(); }); cv.addEventListener('webglcontextrestored', () => location.reload()); orbit = new OrbitControls(camera, cv); orbit.enableDamping = true; orbit.dampingFactor = .12; orbit.zoomToCursor = true; orbit.maxTargetRadius = 40;
   eng.setLamps(P.lamps); await porPasos(M.buildModel(), M.PASOS(), .18, .93); M.initDoors(); eng.setLamps(P.lamps); M.onModel(() => { eng.applyLevel(); dirtyUI = true; wake(); }); eng.onWake(() => wake(30)); if (EXTRAS) mk = marcar({ M, overlay, L, btn, ic, esc, places: PLACES, view: () => ({ mode, place }), redraw: () => { dirtyUI = true; wake(); } }); Object.assign(act, mk.act || {}); /* marcar */ dlg(); size(); bind(cv); bindJoy(); drawArc(); readRoute(true); updateSun(10); document.body.classList.add('ready'); window.__casa = { mk, /* marcar */ eng, M, P, eye, look, act, setWalkCam, updateSun, wake, camera, orbit, get mode() { return mode; }, get place() { return place; }, get sel() { return sel; } }; requestAnimationFrame(loop);
 }
 start().catch(e => { __carga.falla(); throw e; });

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clip, rooms, lamps, wall, allMaterials } from './kit.js';
 import { PROBES } from './plan.js';
 import { sunDir } from './sun.js';
+import { NIVEL } from './nivel.js';
 
 export const roofClip = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4)];
 export const scene = new THREE.Scene();
@@ -23,7 +24,7 @@ const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: fals
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat); skyMesh.frustumCulled = false; skyMesh.renderOrder = -10; scene.add(skyMesh);
 const skyScene = new THREE.Scene(), skyCopy = new THREE.Mesh(skyMesh.geometry, skyMat); skyCopy.frustumCulled = false; skyScene.add(skyCopy);
 
-const sun = new THREE.DirectionalLight('#fff', 10); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0002; sun.shadow.normalBias = .025; sun.shadow.radius = 1.6; scene.add(sun, sun.target);
+const sun = new THREE.DirectionalLight('#fff', 10); sun.castShadow = true; sun.shadow.mapSize.setScalar([4096, 2048, 1024][NIVEL]); sun.shadow.bias = -.0002; sun.shadow.normalBias = .025; sun.shadow.radius = 1.6; scene.add(sun, sun.target);
 
 const vs = 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
 const sm = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader, uniforms, depthTest: false, depthWrite: false });
@@ -45,15 +46,15 @@ let main, aoA, aoB, ex = [], pm, pmSky, cube, skyRT, first = 2;
 const HF = THREE.HalfFloatType, rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...o });
 
 export function init(canvas) {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.localClippingEnabled = true;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !NIVEL, powerPreference: 'high-performance' }); renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   pm = new THREE.PMREMGenerator(renderer); pmSky = new THREE.PMREMGenerator(renderer); cube = new THREE.CubeCamera(.06, 200, new THREE.WebGLCubeRenderTarget(128, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
   for (const id in PROBES) rooms[id] = {}; ex = [rt(1, 1, { minFilter: THREE.NearestFilter }), rt(1, 1, { minFilter: THREE.NearestFilter })];
   renderer.setClearColor('#fff4e6', 1); cube.renderTarget.clear(renderer, true, true, true); neutral = pm.fromCubemap(cube.renderTarget.texture).texture; renderer.setClearColor('#000', 1); cube.renderTarget.clear(renderer, true, true, true); for (const id in PROBES) { rooms[id].rt = pm.fromCubemap(cube.renderTarget.texture); rooms[id].env = rooms[id].rt.texture; }
 }
-export function resize(w, h, pr) {
+export function resize(w, h, pr) { pr = Math.min(pr, [2, 1.6, 1.1][NIVEL]);
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
-  [main, aoA, aoB].forEach(t => { t?.depthTexture?.dispose(); t?.dispose(); }); main = rt(W, H, { samples: 4, depthBuffer: true }); main.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); aoA = rt(W >> 1, H >> 1); aoB = rt(W >> 1, H >> 1); aoM.uniforms.px.value.set(2 / W, 2 / H); first = 2;
+  [main, aoA, aoB].forEach(t => { t?.depthTexture?.dispose(); t?.dispose(); }); main = rt(W, H, { samples: [4, 4, 0][NIVEL], depthBuffer: true }); main.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); aoA = rt(W >> 1, H >> 1); aoB = rt(W >> 1, H >> 1); aoM.uniforms.px.value.set(2 / W, 2 / H); first = 2;
 }
 
 const queue = []; let timer = 0, skyDirty = true;
@@ -86,5 +87,7 @@ export function render(dt) {
   exM.uniforms.t.value = main.texture; exM.uniforms.prev.value = ex[0].texture; exM.uniforms.k.value = first > 0 ? 1 : 1 - Math.exp(-dt * 3.2); if (first > 0) first--; pass(exM, ex[1]); ex.reverse();
   fiM.uniforms.t.value = main.texture; fiM.uniforms.wb.value += ((view.indoor ? .6 : 0) - fiM.uniforms.wb.value) * (first > 0 ? 1 : .12); fiM.uniforms.od.value += ((view.indoor ? 0 : 1) - fiM.uniforms.od.value) * (first > 0 ? 1 : .12); fiM.uniforms.ao.value = aoA.texture; fiM.uniforms.ex.value = ex[0].texture; pass(fiM, null); renderer.setRenderTarget(null); if (overlay.children.some(o => o.visible)) renderer.render(overlay, camera);
 }
+// sube cada textura a la placa y suelta la copia; en equipos chicos, además, la achica
+const subidas = new Set(); export function* subirTexturas(L, fotos) { const viejas = new Set(), tope = [4096, 512, 384][NIVEL]; for (const t of L) { const m = t.image; if (subidas.has(t) || !fotos && m instanceof HTMLImageElement) continue; const w = m?.naturalWidth || m?.width, h = m?.naturalHeight || m?.height; if (!w || !h || !(m instanceof HTMLImageElement || m instanceof HTMLCanvasElement)) continue; const k = Math.min(1, (NIVEL && !t.colorSpace ? tope / 2 : tope) / Math.max(w, h)); let c = null; if (k < 1) { c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height); t.source.data = c; t.needsUpdate = true; } renderer.initTexture(t); t.source.data = null; subidas.add(t); viejas.add(m).add(c); yield; } for (const q of viejas) if (q instanceof HTMLCanvasElement) q.width = q.height = 0; }
 export const snapExposure = () => { first = 2; };
 export function setLamps(on) { lamps.on = on; wall.wlOn.value = on ? 1 : 0; for (const m of allMaterials()) if (m.userData.lamp) m.emissiveIntensity = on ? 7 : 0; }

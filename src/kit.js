@@ -96,18 +96,28 @@ function worldUV(g) { // proyección por cara, en metros
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
 const E = new THREE.Euler(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+// une los vértices repetidos (misma posición, normal y textura)
+let TB = new Int32Array(0); const F1 = new Float32Array(1), I1 = new Int32Array(F1.buffer);
+function soldar(g) {
+  const A = ['position', 'normal', 'uv'].map(k => g.attributes[k]).filter(Boolean), n = A[0].count, D = A.map(a => [a.array, a.itemSize]), ix = new Uint32Array(n), de = new Uint32Array(n); let m = 1; while (m < n * 2) m *= 2; if (TB.length < m) TB = new Int32Array(m); TB.fill(-1, 0, m); let u = 0;
+  for (let i = 0; i < n; i++) { let h = 7; for (const [a, s] of D) for (let j = 0; j < s; j++) { F1[0] = Math.round(a[i * s + j] * 1e5) || 0; h = Math.imul(h ^ I1[0], 0x5bd1e995); h ^= h >>> 15; } h &= m - 1;
+    for (;;) { const e = TB[h]; if (e < 0) { TB[h] = u; de[u] = i; ix[i] = u++; break; } const k = de[e]; let ok = true; for (const [a, s] of D) for (let j = 0; ok && j < s; j++) if (Math.abs(a[i * s + j] - a[k * s + j]) > 1.1e-5) ok = false; if (ok) { ix[i] = e; break; } h = (h + 1) & (m - 1); } }
+  const r = new THREE.BufferGeometry(); ['position', 'normal', 'uv'].filter(k => g.attributes[k]).forEach((k, q) => { const [a, s] = D[q], b = new Float32Array(u * s); for (let i = 0; i < u; i++) for (let j = 0; j < s; j++) b[i * s + j] = a[de[i] * s + j]; r.setAttribute(k, new THREE.BufferAttribute(b, s)); }); r.setIndex(new THREE.BufferAttribute(u > 65535 ? ix : new Uint16Array(ix), 1)); return r;
+}
+// menos memoria: normales compactas y coordenadas de textura sólo donde hay textura
+function liviana(g, uv) { if (!uv) g.deleteAttribute('uv'); const n = g.attributes.normal, a = new Int16Array(n.count * 4); for (let i = 0; i < n.count; i++) { a[4 * i] = Math.round(n.getX(i) * 32767); a[4 * i + 1] = Math.round(n.getY(i) * 32767); a[4 * i + 2] = Math.round(n.getZ(i) * 32767); } g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true)); return g; }
 export class Kit {
   constructor(room = '') { this.room = room; this.parts = new Map(); this.main = null; this.st = []; }
   // y es siempre la base de la pieza
   add(mat, g, x = 0, y = 0, z = 0, o = {}) {
-    const M = new THREE.Matrix4().compose(V.set(x, y, z), Q.setFromEuler(E.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), o.s ? new THREE.Vector3(...o.s) : ONE);
-    g = g.index ? g.toNonIndexed() : g; if (o.uv !== 'keep') worldUV(g); if (o.rot) { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) { const a = u.getX(i); u.setXY(i, u.getY(i), a); } }
-    if (M.determinant() < 0) for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let j = 0; j < a.itemSize; j++) { const p = a.array, x = (i + 1) * a.itemSize + j, y = x + a.itemSize, q = p[x]; p[x] = p[y]; p[y] = q; }
+    let suelta = false; const M = new THREE.Matrix4().compose(V.set(x, y, z), Q.setFromEuler(E.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), o.s ? new THREE.Vector3(...o.s) : ONE);
+    if (g.index) g = g.clone(); else suelta = true; if (o.uv !== 'keep') worldUV(g); if (suelta) g = soldar(g); if (o.rot) { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) { const a = u.getX(i); u.setXY(i, u.getY(i), a); } }
+    if (M.determinant() < 0) { const p = g.index.array; for (let i = 0; i < p.length; i += 3) { const q = p[i + 1]; p[i + 1] = p[i + 2]; p[i + 2] = q; } }
     g.applyMatrix4(M); for (const m of this.st) g.applyMatrix4(m); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     if (!this.parts.has(mat)) this.parts.set(mat, []); this.parts.get(mat).push(g); return this;
   }
   at(x, y, z, ry, fn) { const m = new THREE.Matrix4().compose(V.set(x, y, z), Q.setFromEuler(E.set(0, ry || 0, 0)), ONE).clone(); this.st.unshift(m); fn(this); this.st.shift(); return this; }
-  box(mat, w, h, d, x = 0, y = 0, z = 0, o = {}) { const g = o.r ? new RoundedBoxGeometry(w, h, d, 3, Math.min(o.r, w / 2.01, h / 2.01, d / 2.01)) : new THREE.BoxGeometry(w, h, d); if (o.fit) { o = { ...o, uv: 'keep' }; } g.translate(0, h / 2, 0); return this.add(mat, g, x, y, z, o); }
+  box(mat, w, h, d, x = 0, y = 0, z = 0, o = {}) { const g = o.r ? new RoundedBoxGeometry(w, h, d, o.r < .0065 ? 1 : o.r < .021 ? 2 : 3, Math.min(o.r, w / 2.01, h / 2.01, d / 2.01)) : new THREE.BoxGeometry(w, h, d); if (o.fit) { o = { ...o, uv: 'keep' }; } g.translate(0, h / 2, 0); return this.add(mat, g, x, y, z, o); }
   cyl(mat, r1, r2, h, x = 0, y = 0, z = 0, o = {}) { const g = new THREE.CylinderGeometry(r2, r1, h, o.seg || 20, 1, !!o.open); g.translate(0, h / 2, 0); return this.add(mat, g, x, y, z, o); }
   sph(mat, r, x = 0, y = 0, z = 0, o = {}) { return this.add(mat, new THREE.SphereGeometry(r, o.seg || 18, o.seg2 || 12, 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI), x, y, z, o); }
   tor(mat, R, r, x = 0, y = 0, z = 0, o = {}) { return this.add(mat, new THREE.TorusGeometry(R, r, 8, o.seg || 28, o.arc || Math.PI * 2), x, y, z, o); }
@@ -120,5 +130,5 @@ export class Kit {
   hedge(mat, w, h, d, x, y, z, dens = 26, size = .34) { const r = rng(w * 100 | 0), gs = [], area = 2 * (w * h + d * h) + w * d; this.box('#22391a/1', w - .2, h - .15, d - .2, x, y, z); for (let i = 0; i < area * dens; i++) { let px, py, pz, n; const q = r() * area; if (q < w * d) { px = (r() - .5) * w; pz = (r() - .5) * d; py = h; n = [0, 1, 0]; } else if (q < w * d + 2 * w * h) { px = (r() - .5) * w; py = r() * h; pz = (r() > .5 ? .5 : -.5) * d; n = [0, .4, Math.sign(pz)]; } else { pz = (r() - .5) * d; py = r() * h; px = (r() > .5 ? .5 : -.5) * w; n = [Math.sign(px), .4, 0]; } const g = new THREE.PlaneGeometry(size, size); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(px + (r() - .5) * .12, py + (r() - .5) * .12, pz + (r() - .5) * .12), new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6)), ONE)); for (let j = 0; j < 4; j++) g.attributes.normal.setXYZ(j, ...n); gs.push(g); } return this.add(mat, mergeGeometries(gs), x, y, z, { uv: 'keep' }); }
   tuft(mat, w, h, x, y, z, n = 5, seed = 1) { const r = rng(seed * 91 + n); for (let i = 0; i < n; i++) { const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); const N = g.attributes.normal; for (let j = 0; j < 4; j++) N.setXYZ(j, 0, 1, 0); this.add(mat, g, x + (r() - .5) * w * .2, y, z + (r() - .5) * w * .2, { uv: 'keep', ry: i / n * Math.PI + r() * .4, rx: (r() - .5) * .3 }); } return this; }
   curtain(mat, w, h, x, y, z, ry = 0, folds = 7) { const g = new THREE.PlaneGeometry(w, h, folds * 8, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = (p.getX(i) / w + .5) * folds * Math.PI * 2, k = .75 + .25 * (1 - (p.getY(i) / h + .5)); p.setZ(i, Math.sin(a) * .045 * k); p.setX(i, p.getX(i) * (.94 + .06 * k)); } g.computeVertexNormals(); g.translate(0, h / 2, 0); return this.add(mat, g, x, y, z, { ry }); }
-  build(o = {}) { const G = new THREE.Group(); for (const [mat, gs] of this.parts) { const g = mergeGeometries(gs), m = new THREE.Mesh(g, material(mat, this.room)); const nc = DEF[mat]?.nocast; m.castShadow = !nc && !o.nocast; m.receiveShadow = true; m.userData.main = mat === this.main; if (nc) m.renderOrder = 2; G.add(m); } return G; }
+  build(o = {}) { const G = new THREE.Group(); for (const [mat, gs] of this.parts) { const mt = material(mat, this.room), g = liviana(mergeGeometries(gs), mt.map || mt.bumpMap || mt.emissiveMap), m = new THREE.Mesh(g, mt); const nc = DEF[mat]?.nocast; m.castShadow = !nc && !o.nocast; m.receiveShadow = true; m.userData.main = mat === this.main; if (nc) m.renderOrder = 2; G.add(m); } return G; }
 }
