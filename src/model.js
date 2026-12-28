@@ -13,7 +13,7 @@ const ROOFS = ['azotea', 'chimenea', 'techo-barbacoa', 'techo-cochera', 'techo-d
 const KEY = 'casa3d.v1'; const blank = () => ({ hide: {}, move: {}, tint: {}, open: {}, copies: [] });
 export let state = blank(); const undoStack = [];
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { } };
-const structureRoom = { 'estufa': 'living' };
+const structureRoom = { 'estufa': 'living', 'galponcito': 'galpon', 'galpon-paredes': 'galpon' };
 
 function tag(e) { e.obj.traverse(o => { o.userData.el = e.id; }); }
 function register(cat, id, n, obj, extra = {}) { const e = { id, cat, n: n.split('|'), obj, room: '', ...extra }; tag(e); world.add(obj); els.set(id, e); return e; }

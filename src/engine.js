@@ -1,7 +1,7 @@
 // Render: cielo, sol con sombras, luz rebotada por ambiente, oclusión y exposición automática.
 import * as THREE from 'three';
 import { clip, rooms, lamps, wall, allMaterials } from './kit.js';
-import { ROOMS } from './plan.js';
+import { PROBES } from './plan.js';
 import { sunDir } from './sun.js';
 
 export const roofClip = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4)];
@@ -33,14 +33,14 @@ const aoM = sm(D + `uniform vec2 px; uniform float pr;
   vec3 r=vp(u+vec2(px.x,0.))-p,l=p-vp(u-vec2(px.x,0.)),t=vp(u+vec2(0.,px.y))-p,b=p-vp(u-vec2(0.,px.y)); vec3 dx=abs(r.z)<abs(l.z)?r:l, dy=abs(t.z)<abs(b.z)?t:b; vec3 n=normalize(cross(dx,dy));
   float R=.55, s=min(R*pr/-p.z,.22), a=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.283, o=0.; float asp=px.y/px.x;
   for(int i=0;i<16;i++){ float k=(float(i)+.5)/16.; float g=a+float(i)*2.4; vec2 q=u+vec2(cos(g)/asp,sin(g))*s*k; vec3 w=vp(q)-p; float dd=dot(w,w); o+=max(dot(w,n)-.012+p.z*.0006,0.)/(dd+.012)*max(0.,1.-dd/(R*R))*.17; }
-  gl_FragColor=vec4(mix(clamp(1.-o*.42,0.,1.),1.,smoothstep(45.,110.,-p.z)),-p.z,0.,1.); }`, { tDepth: { value: null }, ip: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, pr: { value: 1 } });
+  gl_FragColor=vec4(mix(clamp(1.-o*.42,.4,1.),1.,smoothstep(45.,110.,-p.z)),-p.z,0.,1.); }`, { tDepth: { value: null }, ip: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, pr: { value: 1 } });
 const blM = sm(`uniform sampler2D t; uniform vec2 px; varying vec2 u; void main(){ vec2 c=texture2D(t,u).xy; float s=0.,w=0.; for(int i=-3;i<=3;i++){ vec2 q=texture2D(t,u+px*float(i)).xy; float k=exp(-abs(q.y-c.y)/(.07*c.y+.03))*(1.-abs(float(i))*.18); s+=q.x*k; w+=k; } gl_FragColor=vec4(s/w,c.y,0.,1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
 const exM = sm(`uniform sampler2D t,prev; uniform float k; varying vec2 u; void main(){ vec3 s=vec3(0.); float w=0.; for(int y=0;y<16;y++)for(int x=0;x<16;x++){ vec2 q=(vec2(float(x),float(y))+.5)/16.; vec3 c=min(texture2D(t,q).rgb,vec3(6.)); float g=1.1-length(q-.5); s+=log(max(c,vec3(1e-4)))*g; w+=g; } gl_FragColor=vec4(mix(texture2D(prev,vec2(.5)).rgb,s/w,k),1.); }`, { t: { value: null }, prev: { value: null }, k: { value: 1 } });
 const fiM = sm(`uniform sampler2D t,ao,ex; uniform float wb,od; varying vec2 u;
   vec3 aces(vec3 c){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c=a*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081); return clamp(b*c,0.,1.); }
-  void main(){ vec3 c=texture2D(t,u).rgb; vec3 av=exp(texture2D(ex,vec2(.5)).rgb); float l=dot(av,vec3(.21,.71,.08)); float e=.4*pow(max(l,.004),-.9)*mix(1.,.7,od); c*=mix(vec3(1.),clamp(vec3(l)/av,.5,2.2),wb); c*=texture2D(ao,u).x*e; c=aces(c*1.35); c=mix(vec3(dot(c,vec3(.21,.71,.08))),c,mix(1.08,1.1,od));
+  void main(){ vec3 c=texture2D(t,u).rgb; vec3 av=exp(texture2D(ex,vec2(.5)).rgb); float l=dot(av,vec3(.21,.71,.08)); float e=.4*pow(max(l,.004),-.9)*mix(.87,.7,od); c*=mix(vec3(1.),clamp(vec3(l)/av,.6,1.7),wb)*mix(vec3(1.),vec3(1.05,1.,.86),wb/.6); c*=texture2D(ao,u).x*e; c=aces(c*1.35); c=mix(vec3(dot(c,vec3(.21,.71,.08))),c,mix(1.08,1.1,od));
   c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5)/255.; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, ao: { value: null }, ex: { value: null }, wb: { value: 0 }, od: { value: 1 } });
-export const view = { indoor: 0, cut: 0 }; let neutral; export const applyLevel = () => { const open = view.cut && !(lamps.on && sunV.y < .02); for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (!r) continue; m.envMap = open ? neutral : r.env; m.envMapIntensity = open ? mix(.03, .5, ss(-.1, .15, sunV.y)) : view.cut ? 2 : 1.15; } };
+export const view = { indoor: 0, cut: 0 }; let neutral; export const applyLevel = () => { const open = view.cut && !(lamps.on && sunV.y < .02); for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (!r) continue; m.envMap = open ? neutral : r.env; m.envMapIntensity = open ? mix(.03, .5, ss(-.1, .15, sunV.y)) : view.cut ? 2 : m.userData.room === 'galpon' ? 3 : 1.15; } };
 let main, aoA, aoB, ex = [], pm, pmSky, cube, skyRT, first = 2;
 const HF = THREE.HalfFloatType, rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...o });
 
@@ -48,8 +48,8 @@ export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   pm = new THREE.PMREMGenerator(renderer); pmSky = new THREE.PMREMGenerator(renderer); cube = new THREE.CubeCamera(.06, 200, new THREE.WebGLCubeRenderTarget(128, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }));
-  for (const id in ROOMS) rooms[id] = {}; ex = [rt(1, 1, { minFilter: THREE.NearestFilter }), rt(1, 1, { minFilter: THREE.NearestFilter })];
-  renderer.setClearColor('#fff4e6', 1); cube.renderTarget.clear(renderer, true, true, true); neutral = pm.fromCubemap(cube.renderTarget.texture).texture; renderer.setClearColor('#000', 1); cube.renderTarget.clear(renderer, true, true, true); for (const id in ROOMS) { rooms[id].rt = pm.fromCubemap(cube.renderTarget.texture); rooms[id].env = rooms[id].rt.texture; }
+  for (const id in PROBES) rooms[id] = {}; ex = [rt(1, 1, { minFilter: THREE.NearestFilter }), rt(1, 1, { minFilter: THREE.NearestFilter })];
+  renderer.setClearColor('#fff4e6', 1); cube.renderTarget.clear(renderer, true, true, true); neutral = pm.fromCubemap(cube.renderTarget.texture).texture; renderer.setClearColor('#000', 1); cube.renderTarget.clear(renderer, true, true, true); for (const id in PROBES) { rooms[id].rt = pm.fromCubemap(cube.renderTarget.texture); rooms[id].env = rooms[id].rt.texture; }
 }
 export function resize(w, h, pr) {
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); const W = Math.round(w * pr), H = Math.round(h * pr);
@@ -58,7 +58,7 @@ export function resize(w, h, pr) {
 
 const queue = []; let timer = 0, skyDirty = true;
 export const shadowsDirty = () => { renderer.shadowMap.needsUpdate = true; };
-export function refreshLight(delay = 160, near = '') { clearTimeout(timer); timer = setTimeout(() => { const ids = Object.keys(ROOMS); if (near && ROOMS[near]) { ids.splice(ids.indexOf(near), 1); ids.unshift(near); } queue.length = 0; const top = ROOMS[near] ? [near, near] : []; queue.push(...top, ...ids, ...ids, ...(lamps.on || near ? ids : [])); wakeCb(); }, delay); }
+export function refreshLight(delay = 160, near = '') { clearTimeout(timer); timer = setTimeout(() => { const ids = Object.keys(PROBES); if (near && PROBES[near]) { ids.splice(ids.indexOf(near), 1); ids.unshift(near); } queue.length = 0; const top = PROBES[near] ? [near, near] : []; queue.push(...top, ...ids, ...ids, ...(lamps.on || near ? ids : [])); wakeCb(); }, delay); }
 let wakeCb = () => {}; export const onWake = f => wakeCb = f;
 export const busy = () => queue.length > 0;
 export function setSun(p) { // p: {az, alt}
@@ -71,7 +71,7 @@ export function setSun(p) { // p: {az, alt}
   Object.assign(c, { left: x0, right: x1, bottom: y0, top: y1, near: Math.max(.5, -z1 - 25), far: -z0 + 2 }); c.updateProjectionMatrix(); shadowsDirty(); skyDirty = true; applyLevel();
 }
 function capture(id) {
-  const R = ROOMS[id], c0 = clip[0].constant, r0 = roofClip[0].constant; clip[0].constant = roofClip[0].constant = 1e4; skyU.disc.value = 0; for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (r) { m.envMap = r.env; m.envMapIntensity = 1; } } const B = [...allMaterials()].filter(m => m.userData.lamp && lamps.on), hid = hidden.filter(o => o.visible); B.forEach(m => m.emissiveIntensity = 85); hid.forEach(o => o.visible = false);
+  const R = PROBES[id], c0 = clip[0].constant, r0 = roofClip[0].constant; clip[0].constant = roofClip[0].constant = 1e4; skyU.disc.value = 0; for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (r) { m.envMap = r.env; m.envMapIntensity = 1; } } const B = [...allMaterials()].filter(m => m.userData.lamp && lamps.on), hid = hidden.filter(o => o.visible); B.forEach(m => m.emissiveIntensity = 85); hid.forEach(o => o.visible = false);
   cube.position.set(R.probe[0], 1.45, R.probe[1]); renderer.autoClear = true; cube.update(renderer, scene); renderer.autoClear = false; pm.fromCubemap(cube.renderTarget.texture, rooms[id].rt);
   B.forEach(m => m.emissiveIntensity = 7); hid.forEach(o => o.visible = true); clip[0].constant = c0; roofClip[0].constant = r0; skyU.disc.value = 1; applyLevel();
 }

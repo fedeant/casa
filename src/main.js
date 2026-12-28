@@ -171,7 +171,7 @@ function bind(cv) {
 }
 let quality = 1; const size = () => { eng.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2) * quality); offset(); wake(); };
 let slow = 0, keepAt = 0; function loop(ts) {
-  requestAnimationFrame(loop); const raw = (ts - last) / 1000, dt = Math.min(.05, raw); last = ts; eng.view.indoor = mode === 'recorrer' && !!ROOMS[place]; let on = frames > 0 || eng.busy(); if (mode === 'recorrer') { if (walk(dt)) on = true; } else if (orbit.update()) on = true; if (M.animateDoors(dt, mode === 'recorrer' ? eye : null)) { on = true; wake(30); }
+  requestAnimationFrame(loop); const raw = (ts - last) / 1000, dt = Math.min(.05, raw); last = ts; eng.view.indoor = mode === 'recorrer' && (!!ROOMS[place] || place === 'galpon'); let on = frames > 0 || eng.busy(); if (mode === 'recorrer') { if (walk(dt)) on = true; } else if (orbit.update()) on = true; if (M.animateDoors(dt, mode === 'recorrer' ? eye : null)) { on = true; wake(30); }
   if (playing) { const s = sunTimes(day()); P.h += dt * .75; if (P.h > s.set + .3) { P.h = s.set; playing = false; savePrefs(); } updateSun(60); on = true; }
   if (dirtyUI) { dirtyUI = false; draw(); on = true; } if (!on) return; if (frames > 0) frames--; if (!eng.busy() && raw > .045 && raw < .5) { if (++slow > 45 && quality > .55) { slow = 0; quality *= .8; size(); } } else slow = Math.max(0, slow - 1); eng.render(dt); drawLabels(); if (ts - keepAt > 400) { keepAt = ts; saveView(); }
 }
