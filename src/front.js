@@ -15,7 +15,7 @@ export function trunk(k, mat, pts, { seg = 12, vs = 1.2, us = 2, seed = 1, rough
 }
 // masa de follaje: núcleo oscuro con textura de hojas y tarjetas de hojas por fuera
 function mass(k, leaf, blobs, dens, size, { core = 'cercoalto', cr = .8, seed = 3 } = {}) {
-  blobs.forEach(([x, y, z, rx, ry, rz], i) => { if (core) { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const a = p.getX(j), b = p.getY(j), c = p.getZ(j), m = cr * (1 + .1 * Math.sin(a * 6 + i) * Math.cos(c * 7 + b * 5)); p.setXYZ(j, a * rx * m, b * ry * m, c * rz * m); } g.computeVertexNormals(); k.add(core, g, x, y, z); } k.bush(leaf, rx, ry, rz, x, y, z, Math.round(dens * (rx * ry + ry * rz + rx * rz) * 4.2), size, { seed: seed + i * 13 }); });
+  blobs.forEach(([x, y, z, rx, ry, rz], i) => { if (core) { const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position; for (let j = 0; j < p.count; j++) { const a = p.getX(j), b = p.getY(j), c = p.getZ(j), m = cr * (1 + .1 * Math.sin(a * 6 + i) * Math.cos(c * 7 + b * 5)); p.setXYZ(j, a * rx * m, b * ry * m, c * rz * m); } g.computeVertexNormals(); k.add(core, g, x, y, z); } k.bush(leaf, rx, ry, rz, x, y, z, Math.round(dens * (rx * ry + ry * rz + rx * rz) * 4.2), size, { seed: seed + i * 13 }); });
 }
 // cerco podado: cuerpo con la foto del cerco y hojas asomando en caras y borde
 function seto(k, w, h0, h1, d, { mat = 'cercoalto', leaf = 'laurel', size = .36, dens = 20, loose = .1, shoots = 0, seed = 1 } = {}) {

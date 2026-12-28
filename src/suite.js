@@ -23,7 +23,7 @@ export function moldura(k, m, w, h, prof) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); k.add(m, g, 0, 0, 0, { uv: 'keep' });
 }
 // prenda arrugada apoyada
-export function tela(k, m, w, d, h, x, z, ry, seed, y = 0, na = 80, nb = 64) {
+export function tela(k, m, w, d, h, x, z, ry, seed, y = 0, na = 48, nb = 38) {
   const r = rng(seed), f = Array.from({ length: 5 }, () => [r() * PI, 9 + r() * 16, r() * 6]), g = new THREE.PlaneGeometry(1, 1, na, nb), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const a = p.getX(i) * 2, b = p.getY(i) * 2, q = Math.max(Math.abs(a), Math.abs(b)) / Math.max(1e-6, Math.hypot(a, b)), A = Math.atan2(b, a), W = (.84 + .1 * Math.sin(A * 3 + f[0][2]) + .07 * Math.sin(A * 5 + f[1][2])) * (.45 + .55 * q); let e = 0; for (const [t, w2, s] of f) e += (.5 + .5 * Math.sin((a * Math.cos(t) + b * Math.sin(t)) * w2 * .55 + s + Math.sin(a * 2.4 + b * 3 + s) * 1.6)) ** 1.5 * 1.3; const rad = Math.max(Math.abs(a), Math.abs(b)); p.setXYZ(i, a * W * w / 2, b * W * d / 2, h * Math.min(1, (1 - rad) * 7) * (.3 + .32 * (e / 5) ** 1.3 * 1.5)); }
   g.computeVertexNormals(); k.add(m, g, x, y + .001, z, { rx: -PI / 2, ry });

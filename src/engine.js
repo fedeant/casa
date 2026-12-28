@@ -59,7 +59,7 @@ export function resize(w, h, pr) { pr = Math.min(pr, [2, 1.6, 1.1][NIVEL]);
 
 const queue = []; let timer = 0, skyDirty = true;
 export const shadowsDirty = () => { renderer.shadowMap.needsUpdate = true; };
-export function refreshLight(delay = 160, near = '') { clearTimeout(timer); timer = setTimeout(() => { const ids = Object.keys(PROBES); if (near && PROBES[near]) { ids.splice(ids.indexOf(near), 1); ids.unshift(near); } queue.length = 0; const top = PROBES[near] ? [near, near] : []; queue.push(...top, ...ids, ...ids, ...(lamps.on || near ? ids : [])); wakeCb(); }, delay); }
+export function refreshLight(delay = 160, near = '') { clearTimeout(timer); timer = setTimeout(() => { const ids = Object.keys(PROBES); if (near && PROBES[near]) { ids.splice(ids.indexOf(near), 1); ids.unshift(near); } queue.length = 0; const top = PROBES[near] ? [near, near] : []; if (NIVEL) for (const id of [...top.slice(1), ...ids, ...ids]) for (let f = 0; f < 6; f++) queue.push([id, f]); else queue.push(...top, ...ids, ...ids, ...(lamps.on || near ? ids : [])); wakeCb(); }, delay); }
 let wakeCb = () => {}; export const onWake = f => wakeCb = f;
 export const busy = () => queue.length > 0;
 export function setSun(p) { // p: {az, alt}
@@ -71,16 +71,29 @@ export function setSun(p) { // p: {az, alt}
   for (const X of [-26, 35.5]) for (const Y of [-1.7, 6.5]) for (const Z of [-5, 14.8]) { if (X > 30 && Z > 10) continue; v.set(X, Y, Z).applyMatrix4(inv); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); }
   Object.assign(c, { left: x0, right: x1, bottom: y0, top: y1, near: Math.max(.5, -z1 - 25), far: -z0 + 2 }); c.updateProjectionMatrix(); shadowsDirty(); skyDirty = true; applyLevel();
 }
-function capture(id) {
+// En celulares: lo que ocuparía menos de unos píxeles no se dibuja (salvo al rehacer las sombras, que quedan guardadas).
+const bola = new THREE.Sphere(), ojo = new THREE.Vector3(); let podado = false;
+function podar(cam, alto, px) {
+  if (!NIVEL) return; const todo = renderer.shadowMap.needsUpdate || !cam.isPerspectiveCamera; if (todo && !podado) return; podado = !todo;
+  const k = todo ? 0 : px / (alto * Math.abs(cam.projectionMatrix.elements[5])); cam.getWorldPosition(ojo);
+  scene.traverseVisible(m => { if (!m.isMesh || !m.frustumCulled) return; let v = true; if (!todo) { const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); bola.copy(g.boundingSphere).applyMatrix4(m.matrixWorld); v = bola.radius > k * (ojo.distanceTo(bola.center) - bola.radius); } m.layers.mask = v ? 1 : 2; });
+}
+// una de las seis caras del cubo de luz; con la última se arma la luz del ambiente
+function cara(f, r) {
+  const t = cube.renderTarget, mip = t.texture.generateMipmaps, c = cube.children[f]; if (cube.coordinateSystem !== renderer.coordinateSystem) { cube.coordinateSystem = renderer.coordinateSystem; cube.updateCoordinateSystem(); } cube.updateMatrixWorld();
+  podar(c, 128, 1.5); t.texture.generateMipmaps = f === 5 && mip; renderer.setRenderTarget(t, f); renderer.render(scene, c); t.texture.generateMipmaps = mip; if (f === 5) pm.fromCubemap(t.texture, r.rt); renderer.setRenderTarget(null);
+}
+function capture(id, f = -1) {
   const R = PROBES[id], c0 = clip[0].constant, r0 = roofClip[0].constant; clip[0].constant = roofClip[0].constant = 1e4; skyU.disc.value = 0; for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (r) { m.envMap = r.env; m.envMapIntensity = 1; } } const B = [...allMaterials()].filter(m => m.userData.lamp && lamps.on), hid = hidden.filter(o => o.visible); B.forEach(m => m.emissiveIntensity = 85); hid.forEach(o => o.visible = false);
-  cube.position.set(R.probe[0], 1.45, R.probe[1]); renderer.autoClear = true; cube.update(renderer, scene); renderer.autoClear = false; pm.fromCubemap(cube.renderTarget.texture, rooms[id].rt);
+  cube.position.set(R.probe[0], 1.45, R.probe[1]); renderer.autoClear = true; if (f < 0) cube.update(renderer, scene); else cara(f, rooms[id]); renderer.autoClear = false; if (f < 0) pm.fromCubemap(cube.renderTarget.texture, rooms[id].rt);
   B.forEach(m => m.emissiveIntensity = 7); hid.forEach(o => o.visible = true); clip[0].constant = c0; roofClip[0].constant = r0; skyU.disc.value = 1; applyLevel();
 }
 export const hidden = []; // auxiliares que no participan de la luz
 const pass = (m, target) => { quad.material = m; renderer.setRenderTarget(target); renderer.render(qs, qc); };
 export function render(dt) {
   if (skyDirty) { skyDirty = false; skyU.disc.value = 0; const Z = skyU.zen.value, H = skyU.hor.value, z0 = Z.clone(), h0 = H.clone(), dl = ss(-7, 8, Math.asin(sunV.y) * 57.3), warm = (c, a) => { const l = c.r * .3 + c.g * .59 + c.b * .11; c.lerp(new THREE.Color(l * 1.04, l, l * 1.06), .72 * dl).multiplyScalar(mix(1, a, dl)); }; warm(Z, 4); warm(H, 2); const n = pmSky.fromScene(skyScene, 0, .1, 10); Z.copy(z0); H.copy(h0); skyU.disc.value = 1; skyRT?.dispose(); skyRT = n; scene.environment = n.texture; scene.environmentIntensity = 1.45; }
-  if (queue.length) capture(queue.shift());
+  if (queue.length) { const q = queue.shift(); if (NIVEL) capture(...q); else capture(q); }
+  podar(camera, main.height, 5);
   renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
   aoM.uniforms.tDepth.value = main.depthTexture; aoM.uniforms.ip.value.copy(camera.projectionMatrixInverse); aoM.uniforms.pr.value = camera.projectionMatrix.elements[5] * .5; pass(aoM, aoA);
   for (const [a, b, x, y] of [[aoA, aoB, 1, 0], [aoB, aoA, 0, 1]]) { blM.uniforms.t.value = a.texture; blM.uniforms.px.value.set(x / a.width, y / a.height); pass(blM, b); }
