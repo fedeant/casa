@@ -9,7 +9,7 @@ const D2R = Math.PI / 180;
 export const els = new Map(), world = new THREE.Group(); scene.add(world);
 // Categorías · lock: no se mueve ni se saca · edit: se puede sacar o cambiar de color, no mover
 export const CATS = { objetos: { n: 'Objetos sueltos|Loose objects' }, muebles: { n: 'Muebles|Furniture' }, plantas: { n: 'Plantas|Plants' }, vehiculos: { n: 'Vehículos|Vehicles' }, fijos: { n: 'Instalaciones|Fixtures', edit: 1 }, aberturas: { n: 'Aberturas|Doors & windows', lock: 1 }, estructura: { n: 'Estructura|Structure', lock: 1 }, terreno: { n: 'Terreno|Grounds', lock: 1 } };
-const ROOFS = ['azotea', 'chimenea', 'techo-barbacoa', 'techo-cochera', 'techo-deposito', 'techo-bano-exterior', 'galponcito'];
+const ROOFS = ['azotea', 'chimenea', 'techo-barbacoa', 'alero-barbacoa', 'techo-cochera', 'techo-deposito', 'techo-bano-exterior', 'galponcito'];
 const KEY = 'casa3d.v1'; const blank = () => ({ hide: {}, move: {}, tint: {}, open: {}, copies: [] });
 export let state = blank(); const undoStack = [];
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { } };
@@ -25,13 +25,13 @@ function make(def, id = def.id) {
 function place(e, p) { e.u = p.u; e.v = p.v; e.a = p.a; e.obj.position.set(p.u, e.y, p.v); e.obj.rotation.y = p.a * D2R; e.obj.updateMatrixWorld(true); }
 const caps = new THREE.Group(); world.add(caps);
 
-export function buildModel() {
+export const PASOS = () => ITEMS.length + 3; export function* buildModel() { // cada yield es un paso para el cartel de carga
   buildStructure((cat, id, n, obj) => { const e = register(cat, id, n, obj, { room: structureRoom[id] || (id.startsWith('piel-') ? id.slice(5) : '') }); if (ROOFS.includes(id)) obj.traverse(o => { if (o.isMesh) { const u = o.material.userData, m = o.material.clone(); m.userData = u; if (!u.room) lit(m); m.clippingPlanes = roofClip; o.material = m; e.roof = 1; } }); });
-  buildOpenings((cat, id, n, obj, _, x) => { const o = OPENINGS.find(q => q.id === id), c = o.a[0] / 2 + o.a[1] / 2, e = register(cat, id, n, obj, { ...x, op: o, room: o.room || nearRoom(o), t: x.open ? 1 : 0, def0: x.open }); e.cx = o.ax === 'u' ? c : o.at; e.cz = o.ax === 'u' ? o.at : c; });
-  buildSite((cat, id, n, obj) => { register(cat, id, n, obj, { room: 'fondo' }); if (id === 'vecinos') obj.traverse(o => { if (o.isMesh) { const u = o.material.userData; o.material = o.material.clone(); o.material.userData = u; lit(o.material); o.material.clippingPlanes = null; } }); });
-  for (const d of ITEMS) if (d.f) make(d);
+  yield; buildOpenings((cat, id, n, obj, _, x) => { const o = OPENINGS.find(q => q.id === id), c = o.a[0] / 2 + o.a[1] / 2, e = register(cat, id, n, obj, { ...x, op: o, room: o.room || nearRoom(o), t: x.open ? 1 : 0, def0: x.open }); e.cx = o.ax === 'u' ? c : o.at; e.cz = o.ax === 'u' ? o.at : c; });
+  yield; buildSite((cat, id, n, obj) => { register(cat, id, n, obj, { room: 'fondo' }); if (id === 'vecinos') obj.traverse(o => { if (o.isMesh) { const u = o.material.userData; o.material = o.material.clone(); o.material.userData = u; lit(o.material); o.material.clippingPlanes = null; } }); });
+  for (const d of ITEMS) { yield; if (d.f) make(d); }
   world.updateMatrixWorld(true); supports();
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...blank(), ...s }; } catch { } apply();
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...blank(), ...s }; if (s && !s.v) delete state.open['ventanal-barbacoa']; state.v = 1; } catch { } apply();
 }
 function nearRoom(o) { const c = (o.a[0] + o.a[1]) / 2; for (const s of [.35, -.35]) { const r = o.ax === 'u' ? zoneAt(c, o.at + s) : zoneAt(o.at + s, c); if (ROOMS[r]) return r; } return 'living'; }
 // Lo que está apoyado sobre un mueble se mueve y se guarda junto con él.
@@ -54,7 +54,7 @@ export function apply() { // vuelca el estado guardado en la escena
   shadowsDirty(); refreshLight(120); onApply();
 }
 // las luces de pared alumbran desde donde está cada aplique; la del pórtico es parte del techito
-function wallLights() { const L = [...els.values()].filter(e => e.id.startsWith('luzpared-') && visible(e)).map(e => { const a = e.a * D2R, n = [Math.sin(a), Math.cos(a)], s = e.id === 'luzpared-barbacoa'; return [e.u + n[0] * .1, e.y, e.v + n[1] * .1, s ? 2.5 : 4, n[0], 0, n[1], s ? 0 : 1]; }); L.unshift([-.6, 2.34, 2.28, 3, 0, 0, 0, 0]); for (let i = 0; i < WL; i++) { const l = L[i]; wall.wlP.value[i].set(...(l ? l.slice(0, 4) : [0, 0, 0, 0])); wall.wlN.value[i].set(...(l ? l.slice(4) : [0, 0, 0, 0])); } }
+function wallLights() { const L = [...els.values()].filter(e => e.id.startsWith('luzpared-') && visible(e)).map(e => { const a = e.a * D2R, n = [Math.sin(a), Math.cos(a)]; return [e.u + n[0] * .1, e.y, e.v + n[1] * .1, 4, n[0], 0, n[1], 1]; }); L.unshift([-.6, 2.34, 2.28, 3, 0, 0, 0, 0]); for (let i = 0; i < WL; i++) { const l = L[i]; wall.wlP.value[i].set(...(l ? l.slice(0, 4) : [0, 0, 0, 0])); wall.wlN.value[i].set(...(l ? l.slice(4) : [0, 0, 0, 0])); } }
 let onApply = () => { }; export const onModel = f => onApply = f;
 export function commit(fn) { undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); fn(state); save(); apply(); }
 export function undo() { const s = undoStack.pop(); if (!s) return false; state = JSON.parse(s); save(); apply(); return true; }
@@ -75,7 +75,7 @@ export function duplicate(id) { const e = els.get(id), n = id.replace(/~\d+$/, '
 
 // ── Puertas y corredizas ──────────────────────────────────
 export function animateDoors(dt, cam) { // cam: posición al caminar, para abrir al pasar
-  let moving = false; for (const e of els.values()) { if (!e.movers) continue; const near = cam && e.passable && Math.hypot(cam.x - e.cx, cam.z - e.cz) < 1.25, goal = e.open || near ? 1 : 0; if (Math.abs(goal - e.t) < .002 && e.done === goal) continue; e.t += (goal - e.t) * Math.min(1, dt * 6); if (Math.abs(goal - e.t) < .004) { e.t = goal; e.done = goal; refreshLight(250, e.room); } moving = true; for (const m of e.movers) { if (m.rot) m.g.rotation.y = m.rot * e.t; if (m.slide) m.g.position.x = m.x + m.slide * e.t; } } if (moving) shadowsDirty(); return moving;
+  let moving = false; for (const e of els.values()) { if (!e.movers) continue; const near = cam && e.passable && (e.op.paso1 ? cam.x > e.op.paso1[0] && cam.x < e.op.paso1[1] && Math.abs(cam.z - e.cz) < .42 : Math.hypot(cam.x - e.cx, cam.z - e.cz) < 1.25), goal = e.open || near ? 1 : 0; if (Math.abs(goal - e.t) < .002 && e.done === goal) continue; e.t += (goal - e.t) * Math.min(1, dt * 6); if (Math.abs(goal - e.t) < .004) { e.t = goal; e.done = goal; refreshLight(250, e.room); } moving = true; for (const m of e.movers) { if (m.rot) m.g.rotation.y = m.rot * e.t; if (m.slide) m.g.position.x = m.x + m.slide * e.t; } } if (moving) shadowsDirty(); return moving;
 }
 export function initDoors() { for (const e of els.values()) if (e.movers) { e.t = e.open ? 1 : 0; e.done = e.t; for (const m of e.movers) { if (m.rot) m.g.rotation.y = m.rot * e.t; if (m.slide) m.g.position.x = m.x + m.slide * e.t; } } }
 

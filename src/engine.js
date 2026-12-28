@@ -27,7 +27,7 @@ const sun = new THREE.DirectionalLight('#fff', 10); sun.castShadow = true; sun.s
 
 const vs = 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
 const sm = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader, uniforms, depthTest: false, depthWrite: false });
-const D = `uniform sampler2D tDepth; uniform mat4 ip; varying vec2 u; vec3 vp(vec2 q){ vec4 p=ip*vec4(q*2.-1.,texture2D(tDepth,q).x*2.-1.,1.); return p.xyz/p.w; }`;
+const D = `uniform sampler2D tDepth; uniform mat4 ip; varying vec2 u; vec3 vp(vec2 q){ vec2 s=vec2(textureSize(tDepth,0)); q=(floor(q*s-.25)+.5)/s; vec4 p=ip*vec4(q*2.-1.,texture2D(tDepth,q).x*2.-1.,1.); return p.xyz/p.w; }`;
 const aoM = sm(D + `uniform vec2 px; uniform float pr; 
   void main(){ float z=texture2D(tDepth,u).x; if(z>=1.){ gl_FragColor=vec4(1.,1e4,0.,1.); return; } vec3 p=vp(u);
   vec3 r=vp(u+vec2(px.x,0.))-p,l=p-vp(u-vec2(px.x,0.)),t=vp(u+vec2(0.,px.y))-p,b=p-vp(u-vec2(0.,px.y)); vec3 dx=abs(r.z)<abs(l.z)?r:l, dy=abs(t.z)<abs(b.z)?t:b; vec3 n=normalize(cross(dx,dy));
@@ -40,7 +40,7 @@ const fiM = sm(`uniform sampler2D t,ao,ex; uniform float wb,od; varying vec2 u;
   vec3 aces(vec3 c){ mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777), b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c=a*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081); return clamp(b*c,0.,1.); }
   void main(){ vec3 c=texture2D(t,u).rgb; vec3 av=exp(texture2D(ex,vec2(.5)).rgb); float l=dot(av,vec3(.21,.71,.08)); float e=.4*pow(max(l,.004),-.9)*mix(.87,.7,od); c*=mix(vec3(1.),clamp(vec3(l)/av,.6,1.7),wb)*mix(vec3(1.),vec3(1.05,1.,.86),wb/.6); c*=texture2D(ao,u).x*e; c=aces(c*1.35); c=mix(vec3(dot(c,vec3(.21,.71,.08))),c,mix(1.08,1.1,od));
   c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.2)))*43758.5)-.5)/255.; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, ao: { value: null }, ex: { value: null }, wb: { value: 0 }, od: { value: 1 } });
-export const view = { indoor: 0, cut: 0 }; let neutral; export const applyLevel = () => { const open = view.cut && !(lamps.on && sunV.y < .02); for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (!r) continue; m.envMap = open ? neutral : r.env; m.envMapIntensity = open ? mix(.03, .5, ss(-.1, .15, sunV.y)) : view.cut ? 2 : m.userData.room === 'galpon' ? 3 : 1.15; } };
+export const view = { indoor: 0, cut: 0 }; let neutral; export const applyLevel = () => { const open = view.cut && !(lamps.on && sunV.y < .02); for (const m of allMaterials()) { const r = rooms[m.userData.room]; if (!r) continue; m.envMap = open ? neutral : r.env; m.envMapIntensity = open ? mix(.03, .5, ss(-.1, .15, sunV.y)) : view.cut ? 2 : m.userData.room === 'galpon' ? 3 : ['bano', 'banosuite'].includes(m.userData.room) && !lamps.on ? 3.2 : m.userData.room === 'distribuidor' && !lamps.on ? 3 : 1.15; } };
 let main, aoA, aoB, ex = [], pm, pmSky, cube, skyRT, first = 2;
 const HF = THREE.HalfFloatType, rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...o });
 
