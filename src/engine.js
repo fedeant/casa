@@ -4,6 +4,7 @@ import { clip, rooms, lamps, wall, allMaterials } from './kit.js';
 import { PROBES } from './plan.js';
 import { sunDir } from './sun.js';
 import { NIVEL } from './nivel.js';
+import { MEDIDAS } from './medidas.js';
 
 export const roofClip = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4)];
 export const scene = new THREE.Scene();
@@ -101,6 +102,6 @@ export function render(dt) {
   fiM.uniforms.t.value = main.texture; fiM.uniforms.wb.value += ((view.indoor ? .6 : 0) - fiM.uniforms.wb.value) * (first > 0 ? 1 : .12); fiM.uniforms.od.value += ((view.indoor ? 0 : 1) - fiM.uniforms.od.value) * (first > 0 ? 1 : .12); fiM.uniforms.ao.value = aoA.texture; fiM.uniforms.ex.value = ex[0].texture; pass(fiM, null); renderer.setRenderTarget(null); if (overlay.children.some(o => o.visible)) renderer.render(overlay, camera);
 }
 // sube cada textura a la placa y suelta la copia; en equipos chicos, además, la achica
-const subidas = new Set(); export function* subirTexturas(L, fotos) { const viejas = new Set(), tope = [4096, 512, 384][NIVEL]; for (const t of L) { const m = t.image; if (subidas.has(t) || !fotos && m instanceof HTMLImageElement) continue; const w = m?.naturalWidth || m?.width, h = m?.naturalHeight || m?.height; if (!w || !h || !(m instanceof HTMLImageElement || m instanceof HTMLCanvasElement)) continue; const k = Math.min(1, (NIVEL && !t.colorSpace ? tope / 2 : tope) / Math.max(w, h)); let c = null; if (k < 1) { c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height); t.source.data = c; t.needsUpdate = true; } renderer.initTexture(t); t.source.data = null; subidas.add(t); viejas.add(m).add(c); yield; } for (const q of viejas) if (q instanceof HTMLCanvasElement) q.width = q.height = 0; }
+const subidas = new Set(); export function* subirTexturas(L, fotos) { const viejas = new Set(), tope = [4096, 512, 384][NIVEL]; for (const t of L) { const m = t.image; if (subidas.has(t) || !fotos && m instanceof HTMLImageElement) continue; const w = m?.naturalWidth || m?.width, h = m?.naturalHeight || m?.height; if (!w || !h || !(m instanceof HTMLImageElement || m instanceof HTMLCanvasElement)) continue; const T = NIVEL && !t.colorSpace ? tope / 2 : tope, q = NIVEL && MEDIDAS[t.name], k = Math.min(1, T / Math.max(w, h), q ? Math.max(Math.min(T, 256) / Math.max(w, h), 800 * q[0] / w, 800 * q[1] / h) : 1); let c = null; if (k < 1) { c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height); t.source.data = c; t.needsUpdate = true; } renderer.initTexture(t); t.source.data = null; subidas.add(t); viejas.add(m).add(c); yield; } for (const q of viejas) if (q instanceof HTMLCanvasElement) q.width = q.height = 0; }
 export const snapExposure = () => { first = 2; };
 export function setLamps(on) { lamps.on = on; wall.wlOn.value = on ? 1 : 0; for (const m of allMaterials()) if (m.userData.lamp) m.emissiveIntensity = on ? 7 : 0; }

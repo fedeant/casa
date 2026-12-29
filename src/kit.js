@@ -105,7 +105,8 @@ function soldar(g) {
   const r = new THREE.BufferGeometry(); ['position', 'normal', 'uv'].filter(k => g.attributes[k]).forEach((k, q) => { const [a, s] = D[q], b = new Float32Array(u * s); for (let i = 0; i < u; i++) for (let j = 0; j < s; j++) b[i * s + j] = a[de[i] * s + j]; r.setAttribute(k, new THREE.BufferAttribute(b, s)); }); r.setIndex(new THREE.BufferAttribute(u > 65535 ? ix : new Uint16Array(ix), 1)); return r;
 }
 // menos memoria: normales compactas y coordenadas de textura sólo donde hay textura
-function liviana(g, uv) { if (!uv) g.deleteAttribute('uv'); const n = g.attributes.normal, a = new Int16Array(n.count * 4); for (let i = 0; i < n.count; i++) { a[4 * i] = Math.round(n.getX(i) * 32767); a[4 * i + 1] = Math.round(n.getY(i) * 32767); a[4 * i + 2] = Math.round(n.getZ(i) * 32767); } g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true)); return g; }
+const soltar = function () { this.array = new this.array.constructor(0); }; // ya en la placa de video, la copia no hace falta (si se pierde la placa, la página se recarga)
+function liviana(g, uv) { if (!uv) g.deleteAttribute('uv'); const n = g.attributes.normal, a = new Int16Array(n.count * 4); for (let i = 0; i < n.count; i++) { a[4 * i] = Math.round(n.getX(i) * 32767); a[4 * i + 1] = Math.round(n.getY(i) * 32767); a[4 * i + 2] = Math.round(n.getZ(i) * 32767); } g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true)); g.attributes.normal.onUpload(soltar); g.attributes.uv?.onUpload(soltar); return g; }
 // lados que hacen falta para que un círculo de radio r se vea redondo (error menor a 1 mm)
 const lados = (r, n, min = 6) => Math.min(n, Math.max(min, Math.ceil(Math.PI / Math.acos(1 - Math.min(1, .001 / Math.max(r, 1e-5))))));
 // caja con cantos biselados y sombreado redondeado: 44 caras en vez de 300

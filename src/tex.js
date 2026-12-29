@@ -29,7 +29,7 @@ function reg(name, src, size, { srgb = true, aniso = 8 } = {}) { // size = metro
   else t = new THREE.CanvasTexture(src);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (size) t.repeat.set(1 / size[0], 1 / size[1]);
-  T[name] = t; return t;
+  t.name = name; T[name] = t; return t;
 }
 export const tex = n => T[n]; export const todas = () => new Set(Object.values(T));
 
