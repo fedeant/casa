@@ -60,7 +60,7 @@ export function resize(w, h, pr) { pr = Math.min(pr, [2, 1.6, 1.1][NIVEL]);
 
 const queue = []; let timer = 0, skyDirty = true;
 export const shadowsDirty = () => { renderer.shadowMap.needsUpdate = true; };
-export function refreshLight(delay = 160, near = '') { clearTimeout(timer); timer = setTimeout(() => { const ids = Object.keys(PROBES); if (near && PROBES[near]) { ids.splice(ids.indexOf(near), 1); ids.unshift(near); } queue.length = 0; const top = PROBES[near] ? [near, near] : []; if (NIVEL) for (const id of [...top.slice(1), ...ids, ...ids]) for (let f = 0; f < 6; f++) queue.push([id, f]); else queue.push(...top, ...ids, ...ids, ...(lamps.on || near ? ids : [])); wakeCb(); }, delay); }
+export function refreshLight(delay = 160, near = '', solo) { clearTimeout(timer); timer = setTimeout(() => { const ids = Object.keys(PROBES); if (near && PROBES[near]) { ids.splice(ids.indexOf(near), 1); ids.unshift(near); } queue.length = 0; const top = PROBES[near] ? [near, near] : []; if (solo) queue.push(...top); else if (NIVEL) for (const id of [...top.slice(1), ...ids, ...ids]) for (let f = 0; f < 6; f++) queue.push([id, f]); else queue.push(...top, ...ids, ...ids, ...(lamps.on || near ? ids : [])); wakeCb(); }, delay); }
 let wakeCb = () => {}; export const onWake = f => wakeCb = f;
 export const busy = () => queue.length > 0;
 export function setSun(p) { // p: {az, alt}

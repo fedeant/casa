@@ -58,7 +58,7 @@ function wallLights() { const L = [...els.values()].filter(e => e.id.startsWith(
 let onApply = () => { }; export const onModel = f => onApply = f;
 export function commit(fn) { undoStack.push(JSON.stringify(state)); if (undoStack.length > 80) undoStack.shift(); fn(state); save(); apply(); }
 export function undo() { const s = undoStack.pop(); if (!s) return false; state = JSON.parse(s); save(); apply(); return true; }
-export const canUndo = () => undoStack.length > 0;
+export const canUndo = () => undoStack.length > 0, nUndo = () => undoStack.length;
 export const canMove = e => !!e.def && !CATS[e.cat].lock && !CATS[e.cat].edit;
 export const canEdit = e => !!e.def;
 export const colorOf = e => e.tint || (e.main ? baseColor(e.main) : '');
